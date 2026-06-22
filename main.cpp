@@ -97,11 +97,11 @@ public:
         }
     }
 
-    void modify_socket(int socket_fd, uint32_t events)
+    void modify_socket(int socket_fd,void* ptr, uint32_t events)
     {
         struct epoll_event ev{};
         ev.events = events;
-        ev.data.fd = socket_fd;
+        ev.data.ptr = ptr;
 
         if(::epoll_ctl(epoll_fd_, EPOLL_CTL_MOD, socket_fd, &ev) < 0)
         {
@@ -121,11 +121,11 @@ public:
 
     Epoll(Epoll&& other) noexcept : epoll_fd_(std::exchange(other.epoll_fd_, -1)) {}
 
-    void add_socket(int socket_fd, uint32_t events)
+    void add_socket(int socket_fd, void* ptr, uint32_t events)
     {
         struct epoll_event ev{};
         ev.events = events;
-        ev.data.fd = socket_fd;
+        ev.data.ptr = ptr;
 
         if(::epoll_ctl(epoll_fd_,EPOLL_CTL_ADD,socket_fd, &ev) < 0)
         {
@@ -222,7 +222,7 @@ int main()
     Socket my_server;
     my_server.bind_and_listen(8080);
     Epoll my_epoll;
-    my_epoll.add_socket(my_server.get(), EPOLLIN | EPOLLET);
+    my_epoll.add_socket(my_server.get(),&my_server, EPOLLIN | EPOLLET);
     std::mutex map_mutex;
     std::unordered_map<int, std::shared_ptr<Connection>> active_connections;
     ThreadPool my_pool(4);
@@ -232,7 +232,7 @@ int main()
         int num = ::epoll_wait(my_epoll.get_fd(), events, 64, -1);
         for(int i=0; i<num; i++)
         {
-            if(events[i].data.fd == my_server.get())
+            if(events[i].data.ptr == &my_server)
             {
                 struct sockaddr_in client_addr{};
                 socklen_t client_len = sizeof(client_addr);
@@ -243,11 +243,13 @@ int main()
                     int client_fd = ::accept4(my_server.get(), (struct sockaddr*)&client_addr, &client_len, SOCK_NONBLOCK);
                     if(client_fd >= 0)
                     {
-                        std::lock_guard<std::mutex> lock(map_mutex);
-                        my_epoll.add_socket(client_fd, EPOLLIN | EPOLLET | EPOLLONESHOT);
                         Socket client_socket(client_fd);
                         auto conn = std::make_shared<Connection>(std::move(client_socket));
-                        active_connections[client_fd] = std::move(conn);
+                        {
+                            std::lock_guard<std::mutex> lock(map_mutex);
+                            active_connections[client_fd] = conn;
+                        }
+                        my_epoll.add_socket(client_fd,conn.get(), EPOLLIN | EPOLLET | EPOLLONESHOT);
                         std::cout << "New client conected on FD: " << client_fd << std::endl;
                     }
                     else
@@ -263,7 +265,8 @@ int main()
             }
             else
             {
-                int client_fd = events[i].data.fd;
+                Connection * raw_conn = static_cast<Connection*>(events[i].data.ptr);
+                int client_fd = raw_conn->socket.get();
                 std::shared_ptr<Connection> conn_ptr;
                 {
                     std::lock_guard<std::mutex> lock(map_mutex);
@@ -386,7 +389,7 @@ int main()
                     }
                     else
                     {
-                        my_epoll.modify_socket(client_fd, EPOLLIN | EPOLLET | EPOLLONESHOT);
+                        my_epoll.modify_socket(client_fd,conn_ptr.get(), EPOLLIN | EPOLLET | EPOLLONESHOT);
                     }
                 });
             }
