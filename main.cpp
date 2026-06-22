@@ -16,6 +16,8 @@
 #include<thread>
 #include<vector>
 #include<netinet/in.h>
+#include<sys/sendfile.h>
+#include<sys/stat.h>
 
 class Socket
 {
@@ -312,6 +314,47 @@ int main()
                                     {
                                         content_type = "Content-Type: application/json\r\n";
                                         body = "{\"status\":\"success\",\"message\":\"You hit the JSON API!\"}";
+                                    }
+                                    else if(uri == "/file")
+                                    {
+                                        int file_fd = ::open("index.html",O_RDONLY);
+                                        if(file_fd < 0)
+                                        {
+                                            status_line = "HTTP/1.1 200 OK\r\n";
+                                            body = "<h1>File not found on disk!</h1>";
+                                        }
+                                        else
+                                        {
+                                            struct stat file_stat;
+                                            ::fstat(file_fd, &file_stat);
+                                            off_t file_size = file_stat.st_size;
+
+                                            std::string headers =
+                                                status_line +
+                                                "Content-Length: "+ std::to_string(file_size)+"\r\n"
+                                                "Connection: close\r\n" + 
+                                                content_type +
+                                                "\r\n";
+
+                                            ::write(client_fd, headers.data(), headers.size());
+
+
+                                            ssize_t send_bytes = ::sendfile(client_fd, file_fd, NULL, file_size);
+
+                                            if(send_bytes < 0)
+                                            {
+                                                std::cerr << "Sendfile failed!" << std::endl;
+                                            }
+                                            else
+                                            {
+                                                std::cout << "Zero-copied " << send_bytes << " bytes to client!" << std::endl;
+                                            }
+                                            
+                                            ::close(file_fd);
+
+                                            disconnected = true;
+                                            break;
+                                        }
                                     }
                                     else
                                     {
