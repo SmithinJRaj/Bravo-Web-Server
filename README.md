@@ -1,6 +1,6 @@
-# Brave: A High-Concurrency Linux Web Server
+# Bravo: A High-Concurrency Linux Web Server
 
-Brave is a high-performance, bare-metal HTTP web server built entirely from scratch in C++20. This project bypasses standard user-space web frameworks, interacting directly with Linux kernel networking primitives to achieve massive concurrency, zero-copy file transfers, and zero memory fragmentation.
+Bravo is a high-performance, bare-metal HTTP web server built entirely from scratch in C++20. This project bypasses standard user-space web frameworks, interacting directly with Linux kernel networking primitives to achieve massive concurrency, zero-copy file transfers, and zero memory fragmentation.
 
 ## 🚀 Performance Benchmarks
 Under a simulated DDoS-style load of **1,000 simultaneous concurrent connections** via ApacheBench (`ab`), this server achieved:
