@@ -292,14 +292,38 @@ int main()
                             {
                                 std::string_view request_text(conn_ptr->read_buffer.data(), conn_ptr->bytes_read_so_far);
 
-                                std::string body = "<h1>Hello from my Custom C++ Web Server!</h1>";
                                 if(request_text.find("\r\n\r\n") != std::string_view::npos)
                                 {
+
+                                    size_t first_space = request_text.find(' ');
+                                    size_t second_space = request_text.find(' ',first_space+1);
+                                    std::string_view uri = request_text.substr(first_space+1,second_space - first_space -1);
+                                    std::cout << "Client requested path: " << uri << std::endl;
+
+                                    std::string body;
+                                    std::string status_line = "HTTP/1.1 200 OK\r\n";
+                                    std::string content_type = "Content-Type: text/html\r\n";
+
+                                    if(uri == "/")
+                                    {
+                                        body = "<h1>Hello from my Custom C++ Web Server!</h1>";
+                                    }
+                                    else if(uri == "/api")
+                                    {
+                                        content_type = "Content-Type: application/json\r\n";
+                                        body = "{\"status\":\"success\",\"message\":\"You hit the JSON API!\"}";
+                                    }
+                                    else
+                                    {
+                                        status_line = "HTTP/1.1 404 Not Found\r\n";
+                                        body = "<h1>404 - Page Not Found</h1>";
+                                    }
+
                                     std::string response =
-                                        "HTTP/1.1 200 OK\r\n"
+                                        status_line +
                                         "Content-Length: "+ std::to_string(body.size())+"\r\n"
-                                        "Connection: close\r\n"
-                                        "Content-Type: text/html\r\n"
+                                        "Connection: close\r\n" + 
+                                        content_type +
                                         "\r\n" +
                                         body;
 
